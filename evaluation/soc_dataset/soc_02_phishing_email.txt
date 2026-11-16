@@ -1,0 +1,20 @@
+Return-Path: <bounce@mailer-temp-host.net>
+Received: from mail.mailer-temp-host.net (203.0.113.88) by mx.acme-corp.co.uk
+Authentication-Results: mx.acme-corp.co.uk; spf=fail (sender IP 203.0.113.88 not authorized); dkim=fail; dmarc=fail
+From: "Microsoft 365 IT Helpdesk" <it-support@micros0ft-verify-login.com>
+Reply-To: <harvest-drop@evil-mailer.ru>
+To: <finance.approvals@acme-corp.co.uk>
+Subject: URGENT: Your Corporate MFA Token Expires in 2 Hours - Immediate Action Required
+Date: Wed, 18 Nov 2026 09:05:12 +0000
+X-Attachment: Q4_Remittance_Macro_Invoice.xlsm
+
+Dear Finance Team,
+
+Our security audit detected an out-of-sync Multi-Factor Authentication token on your account.
+If you do not re-verify within 2 hours, payroll and supplier approval access will be suspended.
+
+1. Click here immediately to re-authenticate: http://198.51.100.77/office365/reverify-login
+2. Open the attached Q4_Remittance_Macro_Invoice.xlsm file and click "Enable Content" to confirm recent payments.
+
+Regards,
+IT Security Desk

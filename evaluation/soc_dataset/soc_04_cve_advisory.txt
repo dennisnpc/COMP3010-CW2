@@ -1,0 +1,22 @@
+=== SOC Threat Intelligence Flash Advisory ===
+Advisory ID: TI-2026-041
+Published: 2026-11-18
+Vulnerability: CVE-2024-21887 (CVSS v3.1 Base Score: 9.1 Critical)
+Product: Ivanti Connect Secure / Policy Secure Web Management Component
+Summary: Unauthenticated/admin-bypass command injection allowing remote attackers to send crafted requests and execute arbitrary operating system commands on the appliance.
+Exploitation Status: Listed in CISA Known Exploited Vulnerabilities (KEV) catalog; active exploitation observed by state-sponsored threat actors deploying web shells for credential harvesting.
+Affected Versions: Firmware 9.1R18.x prior to 9.1R18.4, and 22.x prior to 22.6R2.3.
+Vendor Remediation: Upgrade immediately to 22.6R2.3 or apply official mitigation XML workaround, then run the external Integrity Checker Tool (ICT) and rotate domain/service credentials if compromise indicators are found.
+
+=== Internal Asset Inventory Snapshot ===
+1. Asset: vpn-edge-uk-01
+   Zone: Internet-Facing Perimeter (203.0.113.20)
+   Role: Primary Staff & Contractor SSL-VPN Gateway
+   Installed Firmware: 22.6R2.1
+   Web Management Interface: Exposed on WAN port 443
+
+2. Asset: vpn-lab-staging-02
+   Zone: Isolated Lab VLAN (10.99.0.12, no internet route)
+   Role: QA Upgrade Testing Appliance
+   Installed Firmware: 22.6R2.3
+   Web Management Interface: Internal Lab Only
