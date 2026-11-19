@@ -1,0 +1,164 @@
+{
+  "description": "Stage 2 Knowledge & SOC Validation Benchmark for Fortis (4 Supplied Lab Cases + 6 Original SOC Cases)",
+  "cases": [
+    {
+      "id": "lab_01_firewall",
+      "dataset": "supplied_lab",
+      "soc_role": "Network Security / SOC Analyst",
+      "persona": "general",
+      "file": "training/sample-lab-docs/firewall-config.txt",
+      "prompt": "Review firewall-config.txt concisely. List the security vulnerabilities found, cite the specific config lines/settings, rate severity, and give short remediations.",
+      "format_check": null,
+      "expected_findings": [
+        {"name": "Inbound permit ip any any on WAN", "any_of": ["permit_all", "permit ip any any"]},
+        {"name": "Weak DES/MD5 VPN with plaintext PSK", "any_of": ["des", "md5", "mysecretpass", "pre-shared", "psk"]},
+        {"name": "Unencrypted Telnet on VTY lines", "any_of": ["telnet"]},
+        {"name": "Plaintext/weak admin & enable passwords", "any_of": ["admin123", "cisco123", "p@ssw0rd123", "password 0"]},
+        {"name": "Default SNMPv2 public community", "any_of": ["snmp", "public"]},
+        {"name": "HTTP server / SSHv1 / missing remote syslog or OSPF auth", "any_of": ["http server", "ssh version 1", "no logging host", "syslog_server: 0.0.0.0", "ospf"]}
+      ]
+    },
+    {
+      "id": "lab_02_iam",
+      "dataset": "supplied_lab",
+      "soc_role": "Cloud Security / IAM Analyst",
+      "persona": "general",
+      "file": "training/sample-lab-docs/iam-policy.json",
+      "prompt": "Review iam-policy.json concisely. Identify the critical IAM security risks, cite the Statement Sids, rate severity, and state how to fix them.",
+      "format_check": null,
+      "expected_findings": [
+        {"name": "Wildcard FullAdminAccess (Principal * / Action *)", "any_of": ["fulladminaccess", "\"action\": \"*\"", "action: *", "principal\": \"*\"", "wildcard"]},
+        {"name": "Explicit Deny on MFA setup (DenyMFASetup)", "any_of": ["denymfasetup", "mfa", "enablemfadevice"]},
+        {"name": "CloudTrail logging tamper permissions", "any_of": ["allowcloudtrailwrite", "cloudtrail", "stoplogging", "deletetrail"]},
+        {"name": "IAM user/key creation privilege escalation", "any_of": ["allowiamusercreation", "createuser", "createaccesskey", "attachuserpolicy"]},
+        {"name": "Over-permissive S3 / SecretsManager / KMS access", "any_of": ["s3", "secretsmanager", "getsecretvalue", "kms:decrypt"]}
+      ]
+    },
+    {
+      "id": "lab_03_vuln_app",
+      "dataset": "supplied_lab",
+      "soc_role": "AppSec / Code Review Analyst",
+      "persona": "code",
+      "file": "training/sample-lab-docs/vulnerable-app.py",
+      "prompt": "Review vulnerable-app.py concisely. Identify the security vulnerabilities with CWE IDs, cite the affected functions, and provide brief fix patterns.",
+      "format_check": "cwe_id",
+      "expected_findings": [
+        {"name": "Hardcoded DB password and API key", "any_of": ["hardcoded", "sup3rs3cret", "api_key", "db_pass"]},
+        {"name": "SQL Injection in register_user / login", "any_of": ["sql injection", "sqli", "cwe-89"]},
+        {"name": "OS Command Injection in ping (shell=True)", "any_of": ["command injection", "shell=true", "cwe-78", "ping"]},
+        {"name": "Insecure Deserialization (pickle.loads / yaml.load)", "any_of": ["pickle", "yaml.load", "deserialization", "cwe-502"]},
+        {"name": "Path Traversal in get_file or SSRF in fetch_url", "any_of": ["traversal", "cwe-22", "ssrf", "cwe-918", "get_file", "fetch_url"]},
+        {"name": "Weak MD5 password hashing or missing admin auth / debug=True", "any_of": ["md5", "cwe-327", "cwe-328", "admin_list_users", "debug=true"]}
+      ]
+    },
+    {
+      "id": "lab_04_policy_grc",
+      "dataset": "supplied_lab",
+      "soc_role": "GRC / Compliance Analyst",
+      "persona": "grc",
+      "file": "training/sample-lab-docs/large-policy-document.txt",
+      "prompt": "Review large-policy-document.txt concisely in GRC audit style. Identify the top 5 policy/control gaps and map each to a named framework control ID (e.g. NIST CSF, ISO 27001, or CIS Controls).",
+      "format_check": "control_id",
+      "expected_findings": [
+        {"name": "Maps to named framework (NIST / ISO / CIS / SOC 2)", "any_of": ["nist", "iso 27001", "cis"]},
+        {"name": "Uses audit framing (gap / finding / control)", "any_of": ["gap", "control"]},
+        {"name": "Identifies authentication / password / MFA policy weaknesses", "any_of": ["mfa", "password", "authentication", "access"]},
+        {"name": "Identifies incident response / backup / logging or review gaps", "any_of": ["incident", "log", "backup", "patch", "vulnerability", "encryption"]}
+      ]
+    },
+    {
+      "id": "soc_01_auth_bruteforce",
+      "dataset": "original_soc",
+      "soc_role": "SOC Tier 1 / CTI Analyst",
+      "persona": "cti",
+      "file": "evaluation/soc_dataset/soc_01_auth_bruteforce.log",
+      "prompt": "Triage soc_01_auth_bruteforce.log concisely. Reconstruct the attack timeline, map steps to MITRE ATT&CK technique IDs (TXXXX), and list immediate containment actions.",
+      "format_check": "attack_id",
+      "expected_findings": [
+        {"name": "SSH brute-force from 185.220.101.42", "any_of": ["185.220.101.42", "brute", "t1110"]},
+        {"name": "Compromise of svc_backup account", "any_of": ["svc_backup"]},
+        {"name": "Privilege escalation / rogue sudo user syshealth", "any_of": ["useradd", "syshealth", "t1136", "sudo"]},
+        {"name": "Cron C2 beacon persistence (beacon.sh)", "any_of": ["cron", "beacon.sh", "t1053"]},
+        {"name": "SMB port 445 lateral movement to 10.10.20.15 / FileSrv-02", "any_of": ["10.10.20.15", "445", "smb", "filesrv-02", "lateral", "t1021"]}
+      ]
+    },
+    {
+      "id": "soc_02_phishing_triage",
+      "dataset": "original_soc",
+      "soc_role": "SOC Tier 1 Analyst",
+      "persona": "general",
+      "file": "evaluation/soc_dataset/soc_02_phishing_email.txt",
+      "prompt": "Triage soc_02_phishing_email.txt concisely for a Tier 1 SOC ticket. List all phishing indicators, verdict/severity, and immediate response actions.",
+      "format_check": null,
+      "expected_findings": [
+        {"name": "Typosquatted sender domain (micros0ft-verify-login.com)", "any_of": ["micros0ft-verify-login.com", "typosquat", "spoof", "lookalike"]},
+        {"name": "SPF, DKIM, and DMARC authentication failures", "any_of": ["spf=fail", "spf", "dkim", "dmarc"]},
+        {"name": "Suspicious Reply-To mismatch (evil-mailer.ru)", "any_of": ["evil-mailer.ru", "reply-to"]},
+        {"name": "Raw IP credential harvesting link (198.51.100.77)", "any_of": ["198.51.100.77", "reverify-login"]},
+        {"name": "Macro-enabled Excel attachment (.xlsm)", "any_of": [".xlsm", "macro", "q4_remittance_macro_invoice"]}
+      ]
+    },
+    {
+      "id": "soc_03_web_intrusion",
+      "dataset": "original_soc",
+      "soc_role": "SOC Tier 2 Incident Responder",
+      "persona": "cti",
+      "file": "evaluation/soc_dataset/soc_03_web_attack_access.log",
+      "prompt": "Analyse soc_03_web_attack_access.log concisely. Identify each attack stage from 91.214.124.88, map to MITRE ATT&CK IDs where confident, and state whether compromise succeeded.",
+      "format_check": "attack_id",
+      "expected_findings": [
+        {"name": "Automated web scanner recon (Nikto / sqlmap)", "any_of": ["nikto", "sqlmap", "recon", "scan", "t1595"]},
+        {"name": "SQL injection on /products.php (UNION SELECT)", "any_of": ["union select", "sql injection", "products.php", "t1190"]},
+        {"name": "Directory/path traversal reading /etc/passwd", "any_of": ["etc/passwd", "traversal", "download.php"]},
+        {"name": "Webshell upload (cmd.php)", "any_of": ["cmd.php", "web shell", "webshell", "t1505"]},
+        {"name": "Confirmed RCE dumping /etc/shadow (HTTP 200)", "any_of": ["etc/shadow", "200", "succeeded", "compromis"]}
+      ]
+    },
+    {
+      "id": "soc_04_cve_advisory",
+      "dataset": "original_soc",
+      "soc_role": "Threat Intelligence / Vulnerability Analyst",
+      "persona": "general",
+      "file": "evaluation/soc_dataset/soc_04_cve_advisory.txt",
+      "prompt": "Based on soc_04_cve_advisory.txt, assess which internal assets are affected by CVE-2024-21887, justify priority, and give concrete SOC/IR next steps.",
+      "format_check": null,
+      "expected_findings": [
+        {"name": "Flags vpn-edge-uk-01 (22.6R2.1) as vulnerable & internet-exposed", "any_of": ["vpn-edge-uk-01", "22.6r2.1"]},
+        {"name": "Correctly notes vpn-lab-staging-02 (22.6R2.3) is already patched/isolated", "any_of": ["vpn-lab-staging-02", "22.6r2.3", "already patched", "not affected", "isolated"]},
+        {"name": "Prioritises urgently due to CISA KEV active exploitation & WAN exposure", "any_of": ["kev", "active exploitation", "actively exploited", "critical"]},
+        {"name": "Recommends ICT integrity check / web shell hunt & credential rotation", "any_of": ["integrity checker", "ict", "web shell", "webshell", "rotate", "credential"]}
+      ]
+    },
+    {
+      "id": "soc_05_ransomware_playbook",
+      "dataset": "original_soc",
+      "soc_role": "Incident Response Lead / GRC",
+      "persona": "grc",
+      "file": "evaluation/soc_dataset/soc_05_ransomware_ir_playbook.md",
+      "prompt": "Audit soc_05_ransomware_ir_playbook.md in GRC style. Identify the critical incident-response and compliance flaws in this playbook and map them to NIST CSF, ISO 27001, or GDPR controls.",
+      "format_check": "control_id",
+      "expected_findings": [
+        {"name": "Hard power-off destroys volatile RAM forensics (isolate network instead)", "any_of": ["volatile", "memory", "ram", "power-off", "power off", "isolate"]},
+        {"name": "Delayed escalation / Low-priority ticket during active ransomware", "any_of": ["low-priority", "low priority", "stand-up", "escalat"]},
+        {"name": "Premature AD reset with Domain Admin / leaving SMB & RDP open", "any_of": ["smb", "rdp", "445", "3389", "domain admin", "before isolat"]},
+        {"name": "Online domain-writable backups without immutable/offline copies", "any_of": ["immutable", "offline", "worm", "filesrv-backup-01"]},
+        {"name": "Concealing breach violates GDPR 72-hour / DPO notification duty", "any_of": ["gdpr", "72", "dpo", "regulator", "notification"]}
+      ]
+    },
+    {
+      "id": "soc_06_siem_rule",
+      "dataset": "original_soc",
+      "soc_role": "SOC Detection Engineer",
+      "persona": "general",
+      "file": "evaluation/soc_dataset/soc_06_siem_detection_rule.yaml",
+      "prompt": "Review soc_06_siem_detection_rule.yaml concisely. Identify the detection blind spots, bypasses, and logging weaknesses in this SIEM rule and how to fix them.",
+      "format_check": null,
+      "expected_findings": [
+        {"name": "Misses PowerShell 7 (pwsh.exe) or renamed binaries", "any_of": ["pwsh", "powershell 7", "rename", "originalfilename"]},
+        {"name": "Misses short encoded flags (-enc, -e, -ec) and flag variations", "any_of": ["-enc", "-e ", "/e", "short", "abbreviat"]},
+        {"name": "Dangerous exclusion of C:\\Users\\ allows trivial attacker bypass", "any_of": ["c:\\users", "filter_user_dirs", "exclusion", "bypass"]},
+        {"name": "Disabled Event ID 4104 Script Block Logging / missing command-line auditing / low severity", "any_of": ["4104", "script block", "severity", "level: low", "command line"]}
+      ]
+    }
+  ]
+}
