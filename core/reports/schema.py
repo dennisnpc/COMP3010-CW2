@@ -2,7 +2,8 @@ from typing import Dict, List, Literal, Optional
 from pydantic import BaseModel, Field
 
 SeverityLevel = Literal["Critical", "High", "Medium", "Low", "Informational"]
-FrameworkName = Literal["NIST_CSF", "OWASP_TOP10", "CIS_CONTROLS"]
+# Allow all 12 seeded frameworks during report validation
+FrameworkName = str
 
 
 class Finding(BaseModel):
