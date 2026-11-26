@@ -303,13 +303,17 @@ def _extract_json_text(raw: str) -> str:
 
 
 def _complete(llm, messages, temperature, max_tokens, stream=False):
-    return llm.create_chat_completion(
+    kwargs = dict(
         messages=messages,
         max_tokens=max_tokens,
         temperature=temperature,
         stop=_STOP_TOKENS,
         stream=stream,
     )
+    try:
+        return llm.create_chat_completion(**kwargs, repeat_penalty=1.15)
+    except TypeError:
+        return llm.create_chat_completion(**kwargs)
 
 
 async def chat(
