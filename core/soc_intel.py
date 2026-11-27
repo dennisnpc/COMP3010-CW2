@@ -1,8 +1,4 @@
-"""Deterministic SOC threat-intelligence helpers: IOC extraction, defanging,
-CISA KEV lookup/refresh, and MITRE ATT&CK technique mapping & verification.
-
-Pure Python standard library so it runs offline with zero extra dependencies.
-"""
+"""IOC extraction, defanging, CISA KEV lookup, and ATT&CK verification."""
 import ipaddress
 import json
 import os
@@ -124,7 +120,7 @@ def _is_valid_domain(candidate: str) -> bool:
 
 
 def extract_iocs(text: str) -> Dict[str, Any]:
-    """Extract sorted, deduplicated IOCs from log, email, advisory, or config text."""
+    """Extract deduplicated IOCs from security text."""
     raw = text or ""
 
     external_ips = set()
@@ -175,7 +171,7 @@ def extract_iocs(text: str) -> Dict[str, Any]:
 
 
 def defang(value: str) -> str:
-    """Safely defang an IP, domain, URL, or email so it cannot be clicked accidentally."""
+    """Defang an IP, domain, URL, or email for safe sharing."""
     out = re.sub(r"^https://", "hxxps://", value, flags=re.IGNORECASE)
     out = re.sub(r"^http://", "hxxp://", out, flags=re.IGNORECASE)
     out = out.replace("@", "[@]").replace(".", "[.]")
@@ -183,7 +179,7 @@ def defang(value: str) -> str:
 
 
 def defang_iocs(iocs: Dict[str, Any]) -> Dict[str, Any]:
-    """Return a copy of `iocs` with external IPs, URLs, domains, and emails defanged."""
+    """Return a copy of IOCs with external indicators defanged."""
     return {
         "external_ips": [defang(v) for v in iocs.get("external_ips", [])],
         "internal_ips": list(iocs.get("internal_ips", [])),
@@ -207,7 +203,7 @@ def _kev_cache_path() -> str:
 
 
 def load_kev_catalog() -> Tuple[Dict[str, Dict[str, Any]], str]:
-    """Load the cached CISA KEV JSON if valid, otherwise fall back to built-in seed."""
+    """Load cached CISA KEV JSON, falling back to the local seed."""
     cache_path = _kev_cache_path()
     if os.path.isfile(cache_path):
         try:
@@ -228,7 +224,7 @@ def load_kev_catalog() -> Tuple[Dict[str, Dict[str, Any]], str]:
 
 
 def refresh_kev_catalog(timeout: float = 15.0) -> Dict[str, Any]:
-    """Fetch the latest CISA KEV JSON feed and persist it locally."""
+    """Download the latest CISA KEV feed and save it locally."""
     req = urllib.request.Request(
         CISA_KEV_URL,
         headers={"User-Agent": "Fortis-SOC-Advisor/1.0"},
@@ -256,7 +252,7 @@ def refresh_kev_catalog(timeout: float = 15.0) -> Dict[str, Any]:
 
 
 def enrich_cves(cves: List[str]) -> List[Dict[str, Any]]:
-    """Check each CVE against the CISA KEV catalog and return structured metadata."""
+    """Check CVEs against the CISA KEV catalogue."""
     catalog, source = load_kev_catalog()
     results: List[Dict[str, Any]] = []
     for cve in sorted({c.upper() for c in cves}):
@@ -291,7 +287,7 @@ def enrich_cves(cves: List[str]) -> List[Dict[str, Any]]:
 
 
 def load_attack_catalog() -> Dict[str, Dict[str, Any]]:
-    """Load Fortis's seeded MITRE ATT&CK catalog keyed by uppercase technique/tactic ID."""
+    """Load the seeded MITRE ATT&CK catalogue by uppercase ID."""
     global _ATTACK_CATALOG_CACHE
     if _ATTACK_CATALOG_CACHE is None:
         path = os.path.join(os.path.dirname(__file__), "frameworks", "mitre_attack.json")
@@ -334,7 +330,7 @@ _ATTACK_RULES: List[Tuple[str, str, str]] = [
 
 
 def map_indicators_to_attack(text: str) -> List[Dict[str, str]]:
-    """Map observed log/advisory patterns to verified MITRE ATT&CK techniques."""
+    """Map observed log patterns to verified ATT&CK techniques."""
     raw = text or ""
     catalog = load_attack_catalog()
     matched_by_id: Dict[str, Dict[str, str]] = {}
@@ -361,7 +357,7 @@ def map_indicators_to_attack(text: str) -> List[Dict[str, str]]:
 
 
 def verify_attack_ids(text: str) -> Dict[str, List[str]]:
-    """Extract all TXXXX[.XXX] IDs from text and check base IDs against mitre_attack.json."""
+    """Check cited ATT&CK IDs against the seeded catalogue."""
     catalog = load_attack_catalog()
     cited = sorted({m.upper() for m in _RE_ATTACK_ID.findall(text or "")})
     verified: List[str] = []
@@ -376,7 +372,7 @@ def verify_attack_ids(text: str) -> Dict[str, List[str]]:
 
 
 def analyze_soc_artifacts(text: str) -> Dict[str, Any]:
-    """Run full deterministic SOC intelligence extraction and enrichment on text."""
+    """Run IOC extraction, KEV enrichment, and ATT&CK mapping."""
     iocs = extract_iocs(text)
     defanged_iocs = defang_iocs(iocs)
     kev_enrichment = enrich_cves(iocs["cves"])

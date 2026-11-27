@@ -1,4 +1,4 @@
-"""Offline unit tests for core/soc_intel.py (IOC extraction, defanging, CISA KEV, ATT&CK)."""
+"""Offline tests for core.soc_intel."""
 import json
 import os
 
@@ -63,7 +63,7 @@ def test_soc_03_web_attack_log_iocs_and_attack():
 def test_soc_04_cve_advisory_and_custom_kev_cache(tmp_path, monkeypatch):
     text = _read_fixture(SOC_DIR, "soc_04_cve_advisory.txt")
 
-    # Point FORTIS_KEV_PATH to a nonexistent file to test built-in seed fallback first
+    # Test local seed fallback when cache file is missing
     missing_cache = tmp_path / "missing_kev.json"
     monkeypatch.setenv("FORTIS_KEV_PATH", str(missing_cache))
 
@@ -74,7 +74,7 @@ def test_soc_04_cve_advisory_and_custom_kev_cache(tmp_path, monkeypatch):
     assert kev_by_id["CVE-2024-21887"]["source"] == "builtin_kev_seed"
     assert kev_by_id["CVE-2099-99999"]["in_cisa_kev"] is False
 
-    # Now write a custom KEV cache JSON and verify it overrides the seed
+    # Verify custom cache file overrides the seed
     custom_cache = tmp_path / "custom_kev.json"
     custom_cache.write_text(
         json.dumps(
