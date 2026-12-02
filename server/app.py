@@ -16,9 +16,10 @@ import webbrowser
 
 from fastapi import APIRouter, HTTPException
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
+from core import soc_intel, soc_triage, store
 from core.config import settings
 from core.main import app as core_app  # FastAPI app with all core routers
 import engine
@@ -138,6 +139,52 @@ async def model_select(req: SelectRequest):
     model_manager.set_selection(req.path)
     engine.llama_engine.unload()
     return {"status": "selected", "path": req.path, "n_ctx": settings.n_ctx}
+
+
+# SOC triage and threat intel
+
+class SocTriageRequest(BaseModel):
+    engagement_id: str
+    question: str = ""
+    include_llm: bool = True
+
+
+@api.post("/soc/triage")
+async def soc_triage_endpoint(req: SocTriageRequest):
+    if not store.get_engagement(req.engagement_id):
+        raise HTTPException(404, "Engagement not found.")
+    try:
+        return await soc_triage.run_soc_triage(
+            req.engagement_id, req.question, include_llm=req.include_llm
+        )
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.get("/soc/iocs/{engagement_id}.csv")
+async def soc_iocs_csv(engagement_id: str):
+    if not store.get_engagement(engagement_id):
+        raise HTTPException(404, "Engagement not found.")
+    files, source_text = soc_triage.collect_engagement_text(engagement_id)
+    if not files or not source_text.strip():
+        raise HTTPException(400, "No uploaded documents found for this engagement.")
+    intel = soc_intel.analyze_soc_artifacts(source_text)
+    csv_text = soc_triage.format_iocs_csv(
+        intel["iocs"], intel["defanged_iocs"], intel["kev_enrichment"]
+    )
+    return Response(
+        content=csv_text,
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="soc_iocs_{engagement_id}.csv"'},
+    )
+
+
+@api.post("/soc/kev/refresh")
+async def soc_kev_refresh():
+    try:
+        return soc_intel.refresh_kev_catalog()
+    except Exception as e:
+        raise HTTPException(502, f"Failed to refresh CISA KEV catalog: {e}")
 
 
 # ---- reports -------------------------------------------------------------------

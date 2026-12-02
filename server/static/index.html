@@ -218,6 +218,7 @@ dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18
     <span id="status-dot"></span>
     <span class="eng-title" id="eng-title">No engagement selected</span>
     <span class="spacer"></span>
+    <button id="soc-triage-btn" title="Run automated SOC triage (IOC defanging, CISA KEV, ATT&CK & safety check)" style="display:none">SOC Triage</button>
     <button id="clear-chat-btn" title="Delete the saved chat history for this engagement" style="display:none">Clear chat</button>
     <button id="model-btn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:6px"><path d="M12 15a3 3 0 100-6 3 3 0 000 6z"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010-2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z"/></svg>Model</button>
   </div>
@@ -556,6 +557,8 @@ function updateComposerState() {
   $('btn-send').disabled = busy || !activeId;
   $('input').style.opacity = activeId ? '1' : '.5';
   $('input').style.pointerEvents = activeId ? 'auto' : 'none';
+  $('soc-triage-btn').style.display = activeId ? '' : 'none';
+  $('soc-triage-btn').disabled = busy || !activeId;
   $('clear-chat-btn').style.display = activeId ? '' : 'none';
 }
 
@@ -796,6 +799,27 @@ $('btn-open-reports').onclick = async () => {
     status('Reports folder opened.');
   } catch (e) {
     status('Could not open reports folder: ' + e.message, true);
+  }
+};
+
+$('soc-triage-btn').onclick = async () => {
+  if (!activeId || busy) return;
+  busy = true;
+  updateComposerState();
+  status('Running SOC triage (IOC extraction, CISA KEV, ATT&CK & AI synthesis)…');
+  try {
+    const r = await api('/api/soc/triage', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ engagement_id: activeId }),
+    });
+    addMsg('user', 'Run SOC Triage');
+    addMsg('assistant', r.ticket_markdown);
+    status(`SOC triage complete. Severity: ${r.classification.severity}`);
+  } catch (e) {
+    status('SOC triage failed: ' + e.message, true);
+  } finally {
+    busy = false;
+    updateComposerState();
   }
 };
 
