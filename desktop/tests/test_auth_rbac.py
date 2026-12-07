@@ -1,7 +1,15 @@
 """Offline tests for local authentication, RBAC permissions, and audit logs."""
+import os
+
+from fastapi.testclient import TestClient
 import pytest
 
+import engine
 from core import auth
+from server.app import app as server_app
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+SOC_DIR = os.path.join(REPO_ROOT, "evaluation", "soc_dataset")
 
 
 def test_password_hashing_and_verification():
@@ -78,3 +86,78 @@ def test_audit_log_records_login_and_custom_events():
 def test_create_user_rejects_invalid_role():
     with pytest.raises(ValueError):
         auth.create_user("bob", "Pass!123", "superuser")
+
+
+def test_http_rbac_enforcement_and_audit_trail(monkeypatch):
+    async def fake_chat(messages, temperature=0.2, json_mode=False, max_tokens=None):
+        return "Triage summary: isolated JumpBox-01 and flagged 185[.]220[.]101[.]42."
+
+    monkeypatch.setenv("FORTIS_AUTH_ENABLED", "1")
+    monkeypatch.setattr(engine, "chat", fake_chat)
+
+    with open(os.path.join(SOC_DIR, "soc_01_auth_bruteforce.log"), "rb") as fh:
+        log_bytes = fh.read()
+
+    with TestClient(server_app) as client:
+        # Unauthenticated requests must be rejected
+        assert client.get("/engagements").status_code == 401
+        assert client.get("/health").status_code == 200
+
+        # Sign in as tier1 analyst and verify least privilege boundaries
+        login_t1 = client.post("/api/auth/login", json={"username": "tier1", "password": "Tier1!Fortis2026"})
+        assert login_t1.status_code == 200
+        assert login_t1.json()["role"] == "tier1_analyst"
+
+        eng = client.post("/engagements", json={"client_name": "RBAC Co", "engagement_name": "Shift 1"})
+        assert eng.status_code == 200
+        eng_id = eng.json()["id"]
+
+        up = client.post(
+            "/upload",
+            files={"file": ("soc_01_auth_bruteforce.log", log_bytes, "text/plain")},
+            data={"engagement_id": eng_id},
+        )
+        assert up.status_code == 200
+
+        triage = client.post("/api/soc/triage", json={"engagement_id": eng_id, "include_llm": True})
+        assert triage.status_code == 200
+
+        csv_resp = client.get(f"/api/soc/iocs/{eng_id}.csv")
+        assert csv_resp.status_code == 200
+
+        assert client.delete(f"/engagements/{eng_id}").status_code == 403
+        assert client.post("/api/soc/kev/refresh").status_code == 403
+        assert client.get("/api/audit/logs").status_code == 403
+
+        # Sign in as tier2 responder and check escalation boundaries
+        login_t2 = client.post("/api/auth/login", json={"username": "tier2", "password": "Tier2!Fortis2026"})
+        assert login_t2.status_code == 200
+        assert client.patch(f"/engagements/{eng_id}/status", json={"status": "closed"}).status_code == 200
+        assert client.delete(f"/engagements/{eng_id}").status_code == 403
+        assert client.get("/api/audit/logs").status_code == 403
+
+        # Sign in as soc_admin and inspect the audit trail
+        login_admin = client.post("/api/auth/login", json={"username": "admin", "password": "Admin!Fortis2026"})
+        assert login_admin.status_code == 200
+
+        logs_resp = client.get("/api/audit/logs?limit=50")
+        assert logs_resp.status_code == 200
+        logs = logs_resp.json()["logs"]
+        assert any(row["action"] == "access_denied" and row["outcome"] == "deny" for row in logs)
+        assert any(row["action"] == "soc_triage" and row["outcome"] == "allow" for row in logs)
+
+        assert client.delete(f"/engagements/{eng_id}").status_code == 200
+
+        logout = client.post("/api/auth/logout")
+        assert logout.status_code == 200
+        assert client.get("/engagements").status_code == 401
+
+
+def test_ui_contains_login_and_audit_hooks():
+    html_path = os.path.join(REPO_ROOT, "server", "static", "index.html")
+    with open(html_path, "r", encoding="utf-8") as fh:
+        html = fh.read()
+    assert 'id="dlg-login"' in html
+    assert 'id="audit-log-btn"' in html
+    assert "/api/auth/login" in html
+    assert "/api/audit/logs" in html

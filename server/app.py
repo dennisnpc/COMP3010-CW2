@@ -14,12 +14,12 @@ import sys
 import threading
 import webbrowser
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel
 
-from core import soc_intel, soc_triage, store
+from core import auth, soc_intel, soc_triage, store
 from core.config import settings
 from core.main import app as core_app  # FastAPI app with all core routers
 import engine
@@ -142,6 +142,83 @@ async def model_select(req: SelectRequest):
 
 
 # SOC triage and threat intel
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class CreateUserRequest(BaseModel):
+    username: str
+    password: str
+    role: str
+
+
+def _bearer_or_cookie_token(request: Request) -> str:
+    header = request.headers.get("authorization", "")
+    if header.lower().startswith("bearer "):
+        return header[7:].strip()
+    return (request.cookies.get(auth.SESSION_COOKIE_NAME) or "").strip()
+
+
+@api.post("/auth/login")
+async def auth_login(req: LoginRequest):
+    session = auth.authenticate(req.username, req.password)
+    if not session:
+        raise HTTPException(401, "Invalid username or password.")
+    resp = JSONResponse({
+        "username": session["username"],
+        "role": session["role"],
+        "permissions": session["permissions"],
+        "expires_at": session["expires_at"],
+        "token": session["token"],
+    })
+    resp.set_cookie(
+        key=auth.SESSION_COOKIE_NAME,
+        value=session["token"],
+        httponly=True,
+        samesite="lax",
+        max_age=auth.SESSION_TTL_HOURS * 3600,
+    )
+    return resp
+
+
+@api.post("/auth/logout")
+async def auth_logout(request: Request):
+    token = _bearer_or_cookie_token(request)
+    if token:
+        auth.revoke_session(token)
+    resp = JSONResponse({"status": "logged_out"})
+    resp.delete_cookie(auth.SESSION_COOKIE_NAME)
+    return resp
+
+
+@api.get("/auth/me")
+async def auth_me(request: Request):
+    enabled = auth.is_auth_enabled()
+    if not enabled:
+        return {"auth_enabled": False, "authenticated": True, "user": None}
+    session = auth.get_session(_bearer_or_cookie_token(request))
+    return {"auth_enabled": True, "authenticated": bool(session), "user": session}
+
+
+@api.get("/auth/users")
+async def auth_users():
+    return {"users": auth.list_users()}
+
+
+@api.post("/auth/users")
+async def auth_create_user(req: CreateUserRequest):
+    try:
+        return auth.create_user(req.username, req.password, req.role)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.get("/audit/logs")
+async def audit_logs(limit: int = 100):
+    return {"logs": auth.list_audit_logs(limit=limit)}
 
 class SocTriageRequest(BaseModel):
     engagement_id: str
