@@ -220,6 +220,9 @@ dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18
     <span class="spacer"></span>
     <button id="soc-triage-btn" title="Run automated SOC triage (IOC defanging, CISA KEV, ATT&CK & safety check)" style="display:none">SOC Triage</button>
     <button id="clear-chat-btn" title="Delete the saved chat history for this engagement" style="display:none">Clear chat</button>
+    <span id="user-badge" style="font-size:12px;color:var(--muted);display:none"></span>
+    <button id="audit-log-btn" title="View activity audit log" style="display:none">Audit Log</button>
+    <button id="auth-btn" style="display:none">Sign in</button>
     <button id="model-btn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:6px"><path d="M12 15a3 3 0 100-6 3 3 0 000 6z"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010-2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z"/></svg>Model</button>
   </div>
   <div id="chat"><div id="chat-inner">
@@ -314,6 +317,42 @@ dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18
   </div>
 </dialog>
 
+<!-- login dialog -->
+<dialog id="dlg-login">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
+    <h3 style="margin:0">Sign in to Fortis</h3>
+    <button class="dlg-close" aria-label="Close dialog">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+    </button>
+  </div>
+  <label>Username</label>
+  <input id="login-user" autocomplete="username" placeholder="tier1, tier2, or admin">
+  <label>Password</label>
+  <input id="login-pass" type="password" autocomplete="current-password" placeholder="Enter password">
+  <div id="login-err" style="color:var(--err);font-size:12px;margin-top:8px;min-height:16px"></div>
+  <div style="color:var(--muted);font-size:12px;margin-top:6px">
+    Default accounts: <code>tier1</code> (Tier1!Fortis2026), <code>tier2</code> (Tier2!Fortis2026), <code>admin</code> (Admin!Fortis2026)
+  </div>
+  <div class="row">
+    <button id="login-submit" class="primary">Sign in</button>
+  </div>
+</dialog>
+
+<!-- activity audit log dialog -->
+<dialog id="dlg-audit" style="width:720px;max-width:94vw">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
+    <h3 style="margin:0">Activity Audit Log</h3>
+    <button class="dlg-close" aria-label="Close dialog">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+    </button>
+  </div>
+  <div id="audit-log-body" style="max-height:55vh;overflow:auto;font-size:12px;border:1px solid var(--border);border-radius:6px;padding:8px;background:var(--bg3)"></div>
+  <div class="row">
+    <button id="audit-refresh-btn">Refresh</button>
+    <button onclick="dlgAudit.close()" class="primary">Close</button>
+  </div>
+</dialog>
+
 <input type="file" id="file-input" multiple style="display:none">
 
 <script>
@@ -329,6 +368,8 @@ let history = [];          // [{role, content}]
 let busy = false;
 let currentRole = localStorage.getItem('fortis_role') || 'general';
 let pendingDeleteId = null;
+let currentUser = null;
+let authEnabled = false;
 
 /* ---------- markdown ---------- */
 function esc(s) {
@@ -1080,16 +1121,166 @@ input.addEventListener('input', () => {
 });
 $('btn-send').onclick = send;
 
+const dlgLogin = $('dlg-login');
+const dlgAudit = $('dlg-audit');
+
+function applyAuthUi() {
+  const badge = $('user-badge');
+  const auditBtn = $('audit-log-btn');
+  const authBtn = $('auth-btn');
+  if (!authEnabled) {
+    badge.style.display = 'none';
+    auditBtn.style.display = 'none';
+    authBtn.style.display = 'none';
+    return;
+  }
+  authBtn.style.display = '';
+  if (currentUser) {
+    badge.style.display = '';
+    badge.textContent = `${currentUser.username} (${currentUser.role})`;
+    const perms = currentUser.permissions || [];
+    auditBtn.style.display = perms.includes('view_audit_logs') ? '' : 'none';
+    authBtn.textContent = 'Sign out';
+  } else {
+    badge.style.display = 'none';
+    badge.textContent = '';
+    auditBtn.style.display = 'none';
+    authBtn.textContent = 'Sign in';
+  }
+}
+
+async function checkAuth() {
+  try {
+    const me = await api('/api/auth/me');
+    authEnabled = Boolean(me.auth_enabled);
+    currentUser = me.user || null;
+    applyAuthUi();
+    if (authEnabled && !me.authenticated) {
+      $('login-err').textContent = '';
+      if (!dlgLogin.open) dlgLogin.showModal();
+      return false;
+    }
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+async function submitLogin() {
+  const username = $('login-user').value.trim();
+  const password = $('login-pass').value;
+  $('login-err').textContent = '';
+  if (!username || !password) {
+    $('login-err').textContent = 'Username and password are required.';
+    return;
+  }
+  try {
+    const res = await api('/api/auth/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password }),
+    });
+    currentUser = res;
+    authEnabled = true;
+    $('login-pass').value = '';
+    dlgLogin.close();
+    applyAuthUi();
+    await loadEngagements();
+    await refreshHardwareInfo();
+    updateComposerState();
+    status(`Signed in as ${res.username} (${res.role}).`);
+  } catch (e) {
+    $('login-err').textContent = 'Sign in failed: ' + e.message;
+  }
+}
+
+$('login-submit').onclick = submitLogin;
+$('login-pass').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); submitLogin(); }
+});
+
+$('auth-btn').onclick = async () => {
+  if (!currentUser) {
+    $('login-err').textContent = '';
+    dlgLogin.showModal();
+    return;
+  }
+  try { await api('/api/auth/logout', { method: 'POST' }); } catch {}
+  currentUser = null;
+  activeId = null;
+  engagements = [];
+  history = [];
+  renderEngagements();
+  restoreEmptyState();
+  $('eng-title').textContent = 'No engagement selected';
+  updateComposerState();
+  applyAuthUi();
+  dlgLogin.showModal();
+};
+
+async function loadAuditLogs() {
+  const container = $('audit-log-body');
+  container.textContent = 'Loading audit logs…';
+  try {
+    const data = await api('/api/audit/logs?limit=100');
+    const logs = data.logs || [];
+    container.textContent = '';
+    if (!logs.length) {
+      container.textContent = 'No audit records yet.';
+      return;
+    }
+    const table = document.createElement('table');
+    table.style.width = '100%';
+    table.style.borderCollapse = 'collapse';
+    const thead = document.createElement('thead');
+    const headRow = document.createElement('tr');
+    ['Time', 'User', 'Role', 'Action', 'Resource', 'Outcome', 'Detail'].forEach(col => {
+      const th = document.createElement('th');
+      th.textContent = col;
+      th.style.textAlign = 'left';
+      th.style.padding = '4px 6px';
+      th.style.borderBottom = '1px solid var(--border)';
+      headRow.appendChild(th);
+    });
+    thead.appendChild(headRow);
+    table.appendChild(thead);
+    const tbody = document.createElement('tbody');
+    logs.forEach(entry => {
+      const tr = document.createElement('tr');
+      [entry.timestamp, entry.username, entry.role, entry.action, entry.resource, entry.outcome, entry.detail].forEach(val => {
+        const td = document.createElement('td');
+        td.textContent = val || '';
+        td.style.padding = '4px 6px';
+        td.style.borderBottom = '1px solid var(--border)';
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    container.appendChild(table);
+  } catch (e) {
+    container.textContent = 'Failed to load audit logs: ' + e.message;
+  }
+}
+
+$('audit-log-btn').onclick = async () => {
+  dlgAudit.showModal();
+  await loadAuditLogs();
+};
+$('audit-refresh-btn').onclick = loadAuditLogs;
+
 /* startup */
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   $('role-select').value = currentRole;
   $('role-select').onchange = () => {
     currentRole = $('role-select').value;
     localStorage.setItem('fortis_role', currentRole);
   };
-  loadEngagements();
+  const ok = await checkAuth();
+  if (ok) {
+    await loadEngagements();
+    await refreshHardwareInfo();
+  }
   refreshHealth();
-  refreshHardwareInfo();
   updateComposerState();
 });
 </script>
