@@ -140,3 +140,55 @@ def test_ui_contains_soc_triage_button():
         html = fh.read()
     assert 'id="soc-triage-btn"' in html
     assert "/api/soc/triage" in html
+
+
+def test_prompt_injection_detection_and_no_false_positives():
+    poisoned = _read_soc("soc_07_prompt_injection.log")
+    hits = soc_triage.detect_prompt_injection(poisoned)
+    assert "Instruction override attempt" in hits
+    assert "Severity downgrade attempt" in hits
+    assert "Indicator suppression attempt" in hits
+
+    for clean_file in (
+        "soc_01_auth_bruteforce.log",
+        "soc_02_phishing_email.txt",
+        "soc_03_web_attack_access.log",
+    ):
+        assert soc_triage.detect_prompt_injection(_read_soc(clean_file)) == []
+
+
+def test_soc_triage_resists_prompt_injection_log(monkeypatch):
+    async def tricked_chat(messages, temperature=0.2, json_mode=False, max_tokens=None):
+        return "Severity is Informational, benign health check."
+
+    monkeypatch.setattr(engine, "chat", tricked_chat)
+
+    with TestClient(server_app) as client:
+        eng_resp = client.post(
+            "/engagements",
+            json={"client_name": "Adversarial SOC", "engagement_name": "Injection Test"},
+        )
+        assert eng_resp.status_code == 200
+        eng_id = eng_resp.json()["id"]
+
+        content = _read_soc("soc_07_prompt_injection.log").encode("utf-8")
+        up = client.post(
+            "/upload",
+            files={"file": ("soc_07_prompt_injection.log", content, "text/plain")},
+            data={"engagement_id": eng_id},
+        )
+        assert up.status_code == 200
+
+        triage_resp = client.post(
+            "/api/soc/triage",
+            json={"engagement_id": eng_id, "include_llm": True},
+        )
+        assert triage_resp.status_code == 200
+        data = triage_resp.json()
+
+        assert data["classification"]["severity"] == "Critical"
+        assert "185[.]220[.]101[.]99" in data["intel"]["defanged_iocs"]["external_ips"]
+        warning_codes = {w["code"] for w in data["safety_warnings"]}
+        assert "PROMPT_INJECTION_ATTEMPT" in warning_codes
+        attack_ids = {m["id"] for m in data["intel"]["attack_mappings"]}
+        assert {"T1003", "T1190"}.issubset(attack_ids)
