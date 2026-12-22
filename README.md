@@ -4,6 +4,10 @@
 
 # AI Cybersecurity Advisor — Desktop (Fortis)
 
+## [Demonstration Video](https://liveplymouthac-my.sharepoint.com/:v:/r/personal/dennis-stefan_toader_students_plymouth_ac_uk/_layouts/15/stream.aspx?id=%2Fpersonal%2Fdennis-stefan_toader_students_plymouth_ac_uk%2FDocuments%2FShared%2FCOMP3010%2FDemonstration%20Video.MOV&share=cQpT2bmiJEiSTbk5nb6IXAcbEgUDtd3d1Uv78SgYyYukfSwmeg&nav=eyJyZWZlcnJhbEluZm8iOnsicmVmZXJyYWxBcHAiOiJPbmVEcml2ZUZvckJ1c2luZXNzIiwicmVmZXJyYWxBcHBQbGF0Zm9ybSI6IldlYiIsInJlZmVycmFsTW9kZSI6InZpZXciLCJyZWZlcnJhbFZpZXciOiJNeUZpbGVzTGlua0NvcHkifX0)
+
+*Note: the default login credentials visible in the video have since been removed from the Fortis login screen (demo accounts remain listed in the enhancements section below for testing).*
+
 A fully local cybersecurity advisory **desktop app**. Upload any document
 (policy, config, code, log, architecture doc) and get a structured security
 analysis grounded in NIST CSF / OWASP Top 10 / CIS Controls, downloadable as
@@ -110,6 +114,24 @@ Privacy: everything — models, documents, chat history, reports — stays in
 `%APPDATA%\Fortis` (or `~/.local/share/Fortis`). Nothing is sent anywhere;
 there are no telemetry or cloud calls.
 
+## SOC Triage, Access Control & Evaluation Enhancements
+
+This fork adds the following local enhancements for Security Operations Centre (SOC) triage:
+
+- **Deterministic threat intelligence** (`core/soc_intel.py`): RFC 1918 vs external IP separation, filename filtering, IOC defanging, local CISA KEV lookup (with optional cache override via `FORTIS_KEV_PATH`), and MITRE ATT&CK technique mapping and ID verification.
+- **Hybrid SOC triage and guardrails** (`core/soc_triage.py`, `server/app.py`, `server/static/index.html`): rule-based severity, NIST SP 800-61 phase, and escalation target combined with a short local model summary, post-generation safety guardrails (ransomware power-off negation check, `shell=True`, unverified ATT&CK IDs, repetition loops, GDPR 72-hour reminders), indirect prompt injection detection, human-in-the-loop sign-off checklists, SIEM IOC CSV export (`/api/soc/iocs/{engagement_id}.csv`), and the top-bar **SOC Triage** button.
+- **Local authentication, RBAC and audit logging** (`core/auth.py`, `core/main.py`): salted PBKDF2-HMAC-SHA256 passwords, 12-hour sessions, localhost-only CORS, least-privilege roles (`tier1_analyst`, `tier2_responder`, `soc_admin`), and an append-only SQLite `audit_log` table with an admin-only UI viewer.
+  - Local demo accounts seeded for testing (rotate or remove before production): `tier1` (`Tier1!Fortis2026`), `tier2` (`Tier2!Fortis2026`), `admin` (`Admin!Fortis2026`).
+  - Set `FORTIS_AUTH_ENABLED=0` to disable auth during offline legacy tests.
+- **Reliability fixes**: relaxed report `FrameworkName` validation to accept all seeded frameworks (`core/reports/schema.py`) and added `repeat_penalty` in `engine/llama_engine.py`.
+- **Evaluation suite** (`evaluation/`): reproducible harness, original SOC dataset, and before/after comparison outputs (see `evaluation/README.md` and `evaluation/results/comparison_before_after.md`).
+
+Run the new offline test suites with:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest desktop\tests\test_soc_intel.py desktop\tests\test_soc_triage.py desktop\tests\test_auth_rbac.py desktop\tests\test_eval_compare.py -v
+```
+
 ## Repo layout
 
 ```
@@ -117,13 +139,15 @@ fortis/
 ├── setup.ps1 / setup.sh       # one-command setup + launch
 ├── core/                      # RAG backend (lib): ingestion, Chroma, RAG,
 │   │                          # map-reduce analysis, report renderers,
-│   │                          # report intent, engagement/chat store
+│   │                          # report intent, engagement/chat store,
+│   │                          # soc_intel.py, soc_triage.py, auth.py
 │   ├── frameworks/            # NIST/OWASP/CIS/… seed corpus + PDF loader
 │   └── reports/               # docx/pptx/pdf renderers + schema
 ├── engine/                    # llama.cpp runtime, GGUF tiers, hw detection
 ├── server/                    # FastAPI app, UI API, static chat UI
 ├── desktop/app.py             # pywebview launcher
 ├── desktop/tests/             # offline integration suite (no GPU/network)
+├── evaluation/                # benchmark harness, SOC dataset, results
 ├── training/                  # workshop guides + lab docs
 └── openwebui/                 # Open WebUI container (optional chat UI)
 ```
